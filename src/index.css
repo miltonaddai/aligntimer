@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Archivo Black", "Arial Black", Impact, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-pixel: "Silkscreen", ui-monospace, monospace;
+  /* Theme-aware: swapped in dark mode. */
+  --color-paper: #f1ede2;
+  --color-ink: #0b0b0b;
+  --color-surface: #ffffff;
+  /* Constant: for text and sprites that sit on the bright timer colors. */
+  --color-jet: #0b0b0b;
+  --color-cream: #f1ede2;
+}
+
+.dark {
+  --color-paper: #121212;
+  --color-ink: #f1ede2;
+  --color-surface: #1c1c1c;
+}
+
+/* Bright colored surfaces (timer cards) keep black ink in both themes.
+   In the base layer so text-* utilities on the same element still win. */
+@layer base {
+  .keep-light {
+    --color-ink: var(--color-jet);
+    --color-paper: var(--color-cream);
+    --color-surface: #ffffff;
+    color: var(--color-ink);
+  }
+}
+
+html, body, #root { min-height: 100%; }
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  background-color: var(--color-paper);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-ink) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-ink) 7%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  transition: background-color 150ms steps(2, end), color 150ms steps(2, end);
+}
+
+::selection { background: #c6f432; color: var(--color-jet); }
+
+/* ---------- Brutalist primitives ---------- */
+.brut {
+  border: 3px solid var(--color-ink);
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+
+.brut-btn {
+  border: 3px solid var(--color-ink);
+  box-shadow: 3px 3px 0 var(--color-ink);
+  transition: transform 80ms ease-out, box-shadow 80ms ease-out, background-color 120ms;
+}
+.brut-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--color-ink);
+}
+.brut-btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--color-ink);
+}
+.brut-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.brut-btn:focus-visible, .brut-input:focus-visible {
+  outline: 3px dashed var(--color-ink);
+  outline-offset: 3px;
+}
+
+.brut-input {
+  border: 3px solid var(--color-ink);
+  box-shadow: inset 3px 3px 0 color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.pixelated { image-rendering: pixelated; shape-rendering: crispEdges; }
+
+/* ---------- Motion ---------- */
+@keyframes hop {
+  0%   { transform: translateY(0); }
+  50%  { transform: translateY(-10%); }
+}
+.anim-hop { animation: hop 0.5s steps(1, end) infinite; }
+
+@keyframes tile-scroll {
+  to { background-position: 64px 64px; }
+}
+.anim-tiles { animation: tile-scroll 2.4s linear infinite; }
+
+@keyframes blink { 50% { opacity: 0; } }
+.anim-blink { animation: blink 1s steps(1, end) infinite; }
+
+@keyframes marquee { to { transform: translateX(-50%); } }
+.anim-marquee { animation: marquee 18s linear infinite; }
+
+@keyframes pop-in {
+  0%   { transform: translate(4px, 4px) scale(0.96); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+.anim-pop { animation: pop-in 180ms steps(3, end); }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-hop, .anim-tiles, .anim-blink, .anim-marquee, .anim-pop { animation: none; }
+}
