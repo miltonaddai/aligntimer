@@ -56,17 +56,6 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))]
 }
 
-/** Auto-cancel a "tap again to confirm" state after a few seconds. */
-function useConfirm() {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!armed) return
-    const id = setTimeout(() => setArmed(false), 3000)
-    return () => clearTimeout(id)
-  }, [armed])
-  return [armed, setArmed]
-}
-
 /* ---------- Pixel bits ---------- */
 function Sprite({ skin, className = '', light = '#fff', ink = 'var(--color-jet)' }) {
   return (
@@ -147,11 +136,10 @@ function AddTimerForm({ onAdd, timers }) {
 }
 
 /* ---------- Timer card ---------- */
-function TimerCard({ timer, now, onStart, onPause, onReset, onRename, onRemove, onSkin }) {
+function TimerCard({ timer, now, onStart, onPause, onRequestReset, onRequestDelete, onRename, onSkin }) {
   const running = Boolean(timer.startedAt)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(timer.name)
-  const [confirmDelete, setConfirmDelete] = useConfirm()
   const inputRef = useRef(null)
   const idx = skinIndex(timer)
   const skin = SKINS[idx]
@@ -250,7 +238,7 @@ function TimerCard({ timer, now, onStart, onPause, onReset, onRename, onRemove, 
           {running ? 'Pause' : timer.elapsed > 0 ? 'Resume' : 'Start'}
         </button>
         <button
-          onClick={() => onReset(timer.id)}
+          onClick={() => onRequestReset(timer.id)}
           disabled={!running && timer.elapsed === 0}
           aria-label="Reset"
           title="Reset"
@@ -259,15 +247,12 @@ function TimerCard({ timer, now, onStart, onPause, onReset, onRename, onRemove, 
           <PixelIcon name="reset" />
         </button>
         <button
-          onClick={() => (confirmDelete ? onRemove(timer.id) : setConfirmDelete(true))}
-          aria-label={confirmDelete ? 'Confirm delete' : 'Delete'}
+          onClick={() => onRequestDelete(timer.id)}
+          aria-label="Delete"
           title="Delete"
-          className={`brut-btn flex items-center gap-1.5 px-3.5 ${
-            confirmDelete ? 'bg-red-600 text-white' : 'bg-surface text-ink hover:bg-red-100'
-          }`}
+          className="brut-btn px-3.5 bg-surface text-ink hover:bg-red-100"
         >
           <PixelIcon name="trash" />
-          {confirmDelete && <span className="font-pixel text-xs uppercase">Sure?</span>}
         </button>
       </div>
     </article>
@@ -285,8 +270,7 @@ const EVENT_STYLE = {
   deleted: { label: 'Delete', cls: 'bg-red-600 text-white' },
 }
 
-function HistoryPanel({ history, timers, onClear }) {
-  const [confirm, setConfirm] = useConfirm()
+function HistoryPanel({ history, timers, onRequestClear }) {
   const timerById = new Map(timers.map((t) => [t.id, t]))
 
   return (
@@ -297,12 +281,10 @@ function HistoryPanel({ history, timers, onClear }) {
         </h2>
         {history.length > 0 && (
           <button
-            onClick={() => (confirm ? (onClear(), setConfirm(false)) : setConfirm(true))}
-            className={`border-2 px-2 py-0.5 font-pixel text-[11px] uppercase transition ${
-              confirm ? 'border-red-500 bg-red-600 text-white' : 'border-paper/50 text-paper/80 hover:border-paper hover:text-paper'
-            }`}
+            onClick={onRequestClear}
+            className="border-2 border-paper/50 px-2 py-0.5 font-pixel text-[11px] uppercase text-paper/80 transition hover:border-paper hover:text-paper"
           >
-            {confirm ? 'Tap to confirm' : 'Clear'}
+            Clear
           </button>
         )}
       </div>
@@ -351,6 +333,103 @@ function HistoryPanel({ history, timers, onClear }) {
   )
 }
 
+/* ---------- Confirm dialog ---------- */
+/**
+ * Brutalist confirmation modal on the native <dialog> (focus trap, Esc to cancel, top layer).
+ * `request` is { kind: 'reset' | 'delete' | 'clear', id? }; null closes it.
+ */
+function ConfirmDialog({ request, timers, historyCount, now, onConfirm, onClose }) {
+  const ref = useRef(null)
+  const last = useRef(request)
+  if (request) last.current = request // keep content on screen while closing
+  const req = request ?? last.current
+  const timer = req?.id ? timers.find((t) => t.id === req.id) : null
+  const gone = Boolean(request?.id) && !timer // e.g. deleted from another tab
+
+  useEffect(() => {
+    const d = ref.current
+    if (!d) return
+    if (request && !gone && !d.open) d.showModal()
+    if ((!request || gone) && d.open) d.close()
+  }, [request, gone])
+
+  if (!req) return <dialog ref={ref} />
+
+  const skin = timer ? skinOf(timer) : null
+  const time = timer ? formatDuration(elapsedOf(timer, now)) : ''
+  const copy = {
+    reset: {
+      title: 'Reset timer?',
+      body: timer?.startedAt
+        ? <>It keeps running, starting again from zero. The <b>{time}</b> on it now is cleared.</>
+        : <>It goes back to 00:00:00. The <b>{time}</b> on it now is cleared.</>,
+      action: 'Reset',
+      icon: 'reset',
+      danger: false,
+    },
+    delete: {
+      title: 'Delete timer?',
+      body: <>The timer and its <b>{time}</b> are removed for good. Its past log entries stay.</>,
+      action: 'Delete',
+      icon: 'trash',
+      danger: true,
+    },
+    clear: {
+      title: 'Clear the log?',
+      body: <>All <b>{historyCount}</b> log {historyCount === 1 ? 'entry is' : 'entries are'} removed for good. Your timers aren't touched.</>,
+      action: 'Clear log',
+      icon: 'trash',
+      danger: true,
+    },
+  }[req.kind]
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => e.target === ref.current && ref.current.close()} // backdrop click
+      aria-labelledby="confirm-title"
+      className="brut m-auto w-[min(26rem,calc(100vw-2rem))] max-w-none overflow-visible bg-surface p-0 text-ink backdrop:bg-black/60 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="anim-pop">
+        <div
+          className="keep-light relative flex items-center gap-3 overflow-hidden border-b-3 border-ink px-4 py-3"
+          style={{ backgroundColor: skin?.bg ?? (copy.danger ? '#ff6b6b' : '#ffe14d') }}
+        >
+          {skin && (
+            <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: skin.tile, backgroundSize: '64px 64px' }} aria-hidden="true" />
+          )}
+          <span className="relative grid h-12 w-12 shrink-0 place-items-center border-3 border-ink bg-surface">
+            {skin ? <Sprite skin={skin} className="h-9 w-9" /> : <PixelIcon name={copy.icon} className="h-6 w-6" />}
+          </span>
+          <div className="relative min-w-0">
+            <h2 id="confirm-title" className="font-display text-xl leading-tight uppercase">{copy.title}</h2>
+            {timer && <p className="truncate font-pixel text-xs uppercase">{timer.name}</p>}
+          </div>
+        </div>
+
+        <p className="px-4 py-4 text-sm leading-relaxed">{copy.body}</p>
+
+        <form method="dialog" className="flex gap-3 px-4 pb-4">
+          <button autoFocus value="cancel" className="brut-btn flex-1 bg-surface py-3 font-display text-sm uppercase tracking-wider">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => { onConfirm(req); ref.current?.close() }}
+            className={`brut-btn flex flex-1 items-center justify-center gap-2 py-3 font-display text-sm uppercase tracking-wider ${
+              copy.danger ? 'bg-red-600 text-white' : 'bg-ink text-paper'
+            }`}
+          >
+            <PixelIcon name={copy.icon} className="h-3.5 w-3.5" />
+            {copy.action}
+          </button>
+        </form>
+      </div>
+    </dialog>
+  )
+}
+
 /* ---------- Now-tracking marquee ---------- */
 function Marquee({ timer, now }) {
   const skin = skinOf(timer)
@@ -396,6 +475,12 @@ export default function App() {
   const now = useNow(Boolean(running))
   const [tab, setTab] = useState('timers')
   const [theme, toggleTheme] = useTheme()
+  const [pending, setPending] = useState(null) // confirmation request for the dialog
+  const confirmAction = (req) => {
+    if (req.kind === 'reset') store.reset(req.id)
+    else if (req.kind === 'delete') store.remove(req.id)
+    else if (req.kind === 'clear') store.clearHistory()
+  }
 
   const totalMs = timers.reduce((sum, t) => sum + elapsedOf(t, now), 0)
 
@@ -470,9 +555,9 @@ export default function App() {
                   now={now}
                   onStart={store.start}
                   onPause={store.pause}
-                  onReset={store.reset}
+                  onRequestReset={(id) => setPending({ kind: 'reset', id })}
+                  onRequestDelete={(id) => setPending({ kind: 'delete', id })}
                   onRename={store.rename}
-                  onRemove={store.remove}
                   onSkin={store.setSkin}
                 />
               ))}
@@ -481,9 +566,18 @@ export default function App() {
         </main>
 
         <aside className={`min-w-0 ${tab === 'history' ? 'block' : 'hidden'} lg:sticky lg:top-6 lg:block`}>
-          <HistoryPanel history={history} timers={timers} onClear={store.clearHistory} />
+          <HistoryPanel history={history} timers={timers} onRequestClear={() => setPending({ kind: 'clear' })} />
         </aside>
       </div>
+
+      <ConfirmDialog
+        request={pending}
+        timers={timers}
+        historyCount={history.length}
+        now={now}
+        onConfirm={confirmAction}
+        onClose={() => setPending(null)}
+      />
     </div>
   )
 }
