@@ -130,7 +130,8 @@ function AddTimerForm({ onAdd, timers }) {
           onChange={(e) => setName(e.target.value)}
           placeholder="NAME IT — e.g. Deep work"
           maxLength={60}
-          className="min-w-0 flex-1 bg-transparent py-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink/40"
+          size={1}
+          className="w-full min-w-0 flex-1 bg-transparent py-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink/40"
         />
       </label>
       <button
@@ -442,8 +443,8 @@ export default function App() {
         ))}
       </div>
 
-      <div className="grid flex-1 gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
-        <main className={`flex-col gap-6 ${tab === 'timers' ? 'flex' : 'hidden'} lg:flex`}>
+      <div className="grid flex-1 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <main className={`min-w-0 flex-col gap-6 ${tab === 'timers' ? 'flex' : 'hidden'} lg:flex`}>
           <AddTimerForm onAdd={store.add} timers={timers} />
 
           {timers.length === 0 ? (
@@ -461,7 +462,7 @@ export default function App() {
               </div>
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
               {timers.map((t) => (
                 <TimerCard
                   key={t.id}
@@ -479,7 +480,7 @@ export default function App() {
           )}
         </main>
 
-        <aside className={`${tab === 'history' ? 'block' : 'hidden'} lg:sticky lg:top-6 lg:block`}>
+        <aside className={`min-w-0 ${tab === 'history' ? 'block' : 'hidden'} lg:sticky lg:top-6 lg:block`}>
           <HistoryPanel history={history} timers={timers} onClear={store.clearHistory} />
         </aside>
       </div>
